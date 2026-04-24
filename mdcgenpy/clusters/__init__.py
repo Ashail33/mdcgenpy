@@ -117,14 +117,11 @@ class ClusterGenerator(object):
         np.random.seed(self.seed)
         self._mass = generate.generate_mass(self)
         self._centroids, self._locis, self._idx = generate.locate_centroids(self)
-        generator = generate.generate_clusters(self, batch_size, output_file)
-
-        # Run the generator using a for loop
-        for data, labels in generator:
-            pass  # Do nothing, just let the generator run
-
-    # The generator will automatically save data to the output file during execution
-
+        batches = generate.generate_clusters(self, batch_size, output_file)
+        if batch_size == 0:  # if batch_size == 0, just return the data instead of the generator
+            return next(batches)
+        else:
+            return batches
 
     def get_cluster_configs(self):
         return [Cluster(self, i) for i in range(self.n_clusters)]
@@ -148,12 +145,12 @@ class ClusterGenerator(object):
             if hasattr(self.distributions, '__iter__') and type(self.distributions) != str:
                 if len(self.distributions) != self.n_clusters:
                     raise ValueError('There must be exactly one distribution input for each cluster!')
-#                 if hasattr(self.distributions[0], '__iter__'):
-#                     if all(hasattr(elem, '__iter__') and len(elem) == self.n_feats for elem in self.distributions):
-#                         raise ValueError('Invalid distributions input! Input must have dimensions (n_clusters, n_feats).')
-#             else:
-            self.distributions = [self.distributions] * self.n_feats
-            self.distributions = list(zip(*self.distributions))
+                if hasattr(self.distributions[0], '__iter__') and not isinstance(self.distributions[0], str):
+                    if not all(hasattr(elem, '__iter__') and not isinstance(elem, str) and len(elem) == self.n_feats
+                               for elem in self.distributions):
+                        raise ValueError('Invalid distributions input! Input must have dimensions (n_clusters, n_feats).')
+            else:
+                self.distributions = [self.distributions] * self.n_clusters
             self._distributions = dist.check_input(self.distributions)
         else:
             self.distributions = [random.choice(self.possible_distributions) for _ in range(self.n_clusters)]
@@ -268,10 +265,7 @@ class Cluster(object):
         if hasattr(self.distributions, '__iter__'):
             out = np.zeros((samples, self.cfg.n_feats))
             for f in range(self.cfg.n_feats):
-#                 print('Samples'+str(samples))
-#                 print('self.mv'+str(self.mv))
-#                 print('self.compactness_factor'+str(self.compactness_factor))
-                out[:,f] = [item for sublist in self.distributions[f]([samples,1], self.mv, self.compactness_factor).tolist() for item in sublist]
+                out[:, f] = self.distributions[f](samples, self.mv, self.compactness_factor)
             return out
         else:
             return self.distributions((samples, self.cfg.n_feats), self.mv, self.compactness_factor)
