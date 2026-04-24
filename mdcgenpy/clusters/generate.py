@@ -85,21 +85,20 @@ def locate_centroids(clus_cfg):
     return centroids, locis, idx
 
 
-def generate_clusters(clus_cfg, batch_size = 0, output_file=None):
+def generate_clusters(clus_cfg, batch_size=0, output_file=None):
     """
     Generate data.
 
     Args:
         clus_cfg (clusters.DataConfig): Configuration.
         batch_size (int): Number of samples for each batch.
-        output_file=file_path: Path of the file you would like to output to
+        output_file (str): Optional path to append generated batches to, as CSV (data + label column).
 
     Yields:
         np.array: Generated samples.
         np.array: Labels for the samples.
     """
     # generate correlation and rotation matrices
-    print('called')
     for cluster in clus_cfg.clusters:
         # generate random symmetric matrix with ones in the diagonal
         # uses the vine method described here
@@ -129,26 +128,15 @@ def generate_clusters(clus_cfg, batch_size = 0, output_file=None):
 
     if batch_size == 0:
         batch_size = clus_cfg.n_samples
-    def generator():
-        for batch in range(((clus_cfg.n_samples - 1) // batch_size) + 1):
-            n_samples = min(batch_size, clus_cfg.n_samples - (batch * batch_size))
-            data, labels = compute_batch(clus_cfg, n_samples)
-
-            if output_file is not None:
-                # Combine data and labels
-                combined_data = np.hstack((data, np.reshape(labels, (len(labels), 1))))
-
-                # Save combined data and labels to file
-                with open(output_file, "ab") as f_output:
-                    np.savetxt(f_output, combined_data, delimiter=",")
-                    print('saved')
-            yield data, np.reshape(labels, (len(labels), 1))
-
-    if batch_size == 0:
-        return next(generator())
-    else:
-        return generator()
-    
+    for batch in range(((clus_cfg.n_samples - 1) // batch_size) + 1):
+        n_samples = min(batch_size, clus_cfg.n_samples - batch * batch_size)
+        data, labels = compute_batch(clus_cfg, n_samples)
+        labels_col = np.reshape(labels, (len(labels), 1))
+        if output_file is not None:
+            combined = np.hstack((data, labels_col))
+            with open(output_file, "ab") as f_output:
+                np.savetxt(f_output, combined, delimiter=",")
+        yield data, labels_col
 
 
 def get_rotation_matrix(n_feats):
@@ -185,7 +173,6 @@ def compute_batch(clus_cfg, n_samples):
         cluster = clus_cfg.clusters[label]
         indexes = (labels == label)
         samples = sum(indexes)  # nr of samples in this cluster
-        print(samples)
         data[indexes] = cluster.generate_data(samples)
 
         data[indexes] = data[indexes].dot(cluster.corr_matrix)  # apply correlation to data
